@@ -499,7 +499,7 @@ export default function AppointmentModal({
 
     setRamalLoading(true);
     Promise.all([load(), loadCallHistory()]).finally(() => mounted && setRamalLoading(false));
-    const timer = window.setInterval(load, 10000);
+    const timer = window.setInterval(load, 60000);
     return () => {
       mounted = false;
       window.clearInterval(timer);
