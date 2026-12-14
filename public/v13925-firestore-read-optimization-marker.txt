@@ -1,0 +1,5 @@
+V1.39.25 — Otimização de leituras do Firestore
+- Remove polling de disponibilidade a cada 30s.
+- Disponibilidade passa a usar onSnapshot direto do Firestore: carga inicial + deltas reais.
+- Remove polling de logs a cada 20s; logs carregam ao abrir a aba e pelo botão Atualizar.
+- Objetivo: impedir esgotamento da cota diária do plano Spark por leituras repetitivas.
