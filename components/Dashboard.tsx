@@ -134,28 +134,6 @@ export default function Dashboard() {
     });
   }, []);
 
-  async function loadAvailability(silent = false) {
-    if (!user) return;
-    if (!silent) setAvailabilityError("");
-    try {
-      const token = await user.getIdToken();
-      const response = await fetch(`/api/agenda/availability?t=${Date.now()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Não foi possível carregar a disponibilidade da agenda.");
-      const next: Record<string, AgendaAvailability> = {};
-      for (const item of Array.isArray(data.availability) ? data.availability : []) {
-        if (item?.date) next[item.date] = item as AgendaAvailability;
-      }
-      setAvailability(next);
-      setAvailabilityError("");
-    } catch (e) {
-      if (!silent) setAvailabilityError(e instanceof Error ? e.message : "Não foi possível carregar a disponibilidade da agenda.");
-    }
-  }
-
   async function loadLogs(silent = false) {
     if (!user || !profile || !isManagementRole(profile.role)) return;
     if (!silent) setLogsLoading(true);
@@ -178,10 +156,23 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!user) return;
-    loadAvailability();
-    const timer = window.setInterval(() => loadAvailability(true), 30000);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setAvailabilityError("");
+    return onSnapshot(
+      collection(db, "agendaAvailability"),
+      (snapshot) => {
+        const next: Record<string, AgendaAvailability> = {};
+        snapshot.docs.forEach((docSnap) => {
+          const raw = { date: docSnap.id, ...docSnap.data() } as AgendaAvailability;
+          if (raw.date) next[raw.date] = raw;
+        });
+        setAvailability(next);
+        setAvailabilityError("");
+      },
+      (error) => {
+        console.error("Falha ao acompanhar disponibilidade da agenda", error);
+        setAvailabilityError("Não foi possível carregar a disponibilidade da agenda.");
+      },
+    );
   }, [user]);
 
   useEffect(() => {
@@ -191,9 +182,9 @@ export default function Dashboard() {
       return;
     }
     if (tab !== "logs") return;
+    // Carrega ao entrar na aba. Atualizações adicionais ficam sob demanda pelo botão "Atualizar".
+    // Evita reler até 200 documentos a cada 20 segundos enquanto a aba permanece aberta.
     loadLogs();
-    const timer = window.setInterval(() => loadLogs(true), 20000);
-    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, tab, user]);
 
