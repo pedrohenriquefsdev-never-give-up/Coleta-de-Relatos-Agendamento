@@ -85,6 +85,33 @@ function validatePayload(body: any) {
   return payload;
 }
 
+
+function serializeAppointment(id: string, data: any) {
+  return { id, ...data, createdAt: data?.createdAt?.toDate?.()?.toISOString?.() || data?.createdAt || null, updatedAt: data?.updatedAt?.toDate?.()?.toISOString?.() || data?.updatedAt || null };
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    await requireUser(req);
+    const start = String(req.nextUrl.searchParams.get("start") || "").trim();
+    const end = String(req.nextUrl.searchParams.get("end") || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) {
+      return Response.json({ error: "Informe um período válido para consultar os agendamentos." }, { status: 400 });
+    }
+    const snapshot = await adminDb().collection("appointments")
+      .where("date", ">=", start)
+      .where("date", "<=", end)
+      .get();
+    const appointments = snapshot.docs.map((doc) => serializeAppointment(doc.id, doc.data()));
+    return Response.json({ appointments });
+  } catch (e: any) {
+    const code = e?.message;
+    const status = code === "UNAUTHORIZED" ? 401 : code === "FORBIDDEN" ? 403 : 500;
+    const technical = safeServerError(e);
+    return Response.json({ error: "Não foi possível carregar os agendamentos.", technical: status === 500 ? technical.message : undefined }, { status });
+  }
+}
+
 async function audit(actor: any, action: string, targetId: string, payload: any) {
   await adminDb().collection("auditLogs").add({
     userId: actor.uid,

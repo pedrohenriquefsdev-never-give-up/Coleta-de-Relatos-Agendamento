@@ -115,18 +115,14 @@ export default function Dashboard() {
   const [logsError, setLogsError] = useState("");
   const [availability, setAvailability] = useState<Record<string, AgendaAvailability>>({});
   const [availabilityError, setAvailabilityError] = useState("");
+  const [appointmentsError, setAppointmentsError] = useState("");
+  const [availabilityRange, setAvailabilityRange] = useState<{ start: string; end: string } | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [responsibleFilter, setResponsibleFilter] = useState("todos");
   const [dateFilter, setDateFilter] = useState("");
   const [weekOffset, setWeekOffset] = useState(0);
   const [modal, setModal] = useState<{ item?: Appointment | null; date?: string; time?: string } | null>(null);
-
-  useEffect(() => {
-    return onSnapshot(collection(db, "appointments"), (snapshot) => {
-      setAppointments(snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() } as Appointment)));
-    });
-  }, []);
 
   useEffect(() => {
     return onSnapshot(query(collection(db, "users"), orderBy("name")), (snapshot) => {
@@ -154,26 +150,45 @@ export default function Dashboard() {
     }
   }
 
-  useEffect(() => {
+  async function loadAppointments(startDate: string, endDate: string) {
+    if (!user) return;
+    setAppointmentsError("");
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(`/api/appointments?start=${encodeURIComponent(startDate)}&end=${encodeURIComponent(endDate)}&t=${Date.now()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar os agendamentos.");
+      setAppointments(Array.isArray(data.appointments) ? data.appointments : []);
+    } catch (error) {
+      console.error("Falha ao carregar agendamentos por período", error);
+      setAppointmentsError(error instanceof Error ? error.message : "Não foi possível carregar os agendamentos.");
+    }
+  }
+
+  async function loadAvailability(startDate: string, endDate: string) {
     if (!user) return;
     setAvailabilityError("");
-    return onSnapshot(
-      collection(db, "agendaAvailability"),
-      (snapshot) => {
-        const next: Record<string, AgendaAvailability> = {};
-        snapshot.docs.forEach((docSnap) => {
-          const raw = { date: docSnap.id, ...docSnap.data() } as AgendaAvailability;
-          if (raw.date) next[raw.date] = raw;
-        });
-        setAvailability(next);
-        setAvailabilityError("");
-      },
-      (error) => {
-        console.error("Falha ao acompanhar disponibilidade da agenda", error);
-        setAvailabilityError("Não foi possível carregar a disponibilidade da agenda.");
-      },
-    );
-  }, [user]);
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(`/api/agenda/availability?start=${encodeURIComponent(startDate)}&end=${encodeURIComponent(endDate)}&t=${Date.now()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Não foi possível carregar a disponibilidade da agenda.");
+      const next: Record<string, AgendaAvailability> = {};
+      for (const item of Array.isArray(data.availability) ? data.availability : []) {
+        if (item?.date) next[String(item.date)] = item as AgendaAvailability;
+      }
+      setAvailability(next);
+    } catch (error) {
+      console.error("Falha ao carregar disponibilidade por período", error);
+      setAvailabilityError(error instanceof Error ? error.message : "Não foi possível carregar a disponibilidade da agenda.");
+    }
+  }
 
   useEffect(() => {
     if (!profile || !isManagementRole(profile.role)) {
@@ -190,6 +205,35 @@ export default function Dashboard() {
 
   const start = useMemo(() => addDays(startOfWeek(new Date(), { weekStartsOn: 1 }), weekOffset * 7), [weekOffset]);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start]);
+
+  useEffect(() => {
+    if (!user) return;
+    let rangeStart = format(start, "yyyy-MM-dd");
+    let rangeEnd = format(addDays(start, 6), "yyyy-MM-dd");
+
+    if (tab === "agendamentos") {
+      rangeStart = format(addDays(new Date(), -60), "yyyy-MM-dd");
+      rangeEnd = format(addDays(new Date(), 120), "yyyy-MM-dd");
+    } else if (tab === "disponibilidade" && availabilityRange) {
+      rangeStart = availabilityRange.start;
+      rangeEnd = availabilityRange.end;
+    }
+
+    loadAppointments(rangeStart, rangeEnd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, tab, start, availabilityRange?.start, availabilityRange?.end]);
+
+  useEffect(() => {
+    if (!user) return;
+    let rangeStart = format(start, "yyyy-MM-dd");
+    let rangeEnd = format(addDays(start, 97), "yyyy-MM-dd");
+    if (tab === "disponibilidade" && availabilityRange) {
+      rangeStart = availabilityRange.start;
+      rangeEnd = availabilityRange.end;
+    }
+    loadAvailability(rangeStart, rangeEnd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, tab, start, availabilityRange?.start, availabilityRange?.end]);
   const filtered = appointments.filter((a) => {
     const matchesSearch = `${a.plate} ${a.fullName} ${a.phone}`.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === "todos" || a.status === statusFilter || (statusFilter === "concluido" && a.status === "atendido");
@@ -236,6 +280,7 @@ export default function Dashboard() {
   function renderAppointmentsTab() {
     return (
       <div className="panel">
+        {appointmentsError && <div className="error">{appointmentsError}</div>}
         <div className="panel-head">
           <div>
             <h2>Todos os agendamentos</h2>
@@ -348,6 +393,7 @@ export default function Dashboard() {
               setAvailability((current) => ({ ...current, [item.date]: item }));
               setAvailabilityError("");
             }}
+            onVisibleRangeChange={(range) => setAvailabilityRange(range)}
           />
         </div>
       ) : (
@@ -597,7 +643,18 @@ export default function Dashboard() {
         {renderBody()}
       </main>
 
-      {modal && <AppointmentModal initial={modal.item} defaultDate={modal.date} defaultTime={modal.time} existingAppointments={appointments} availableUsers={users} availableDates={availableDates} availability={availability} developerOverride={currentProfile.role === "desenvolvedor"} readOnly={!canEditAppointments} onClose={() => setModal(null)} onSaved={() => {}} />}
+      {modal && <AppointmentModal initial={modal.item} defaultDate={modal.date} defaultTime={modal.time} existingAppointments={appointments} availableUsers={users} availableDates={availableDates} availability={availability} developerOverride={currentProfile.role === "desenvolvedor"} readOnly={!canEditAppointments} onClose={() => setModal(null)} onSaved={() => {
+        let rangeStart = format(start, "yyyy-MM-dd");
+        let rangeEnd = format(addDays(start, 6), "yyyy-MM-dd");
+        if (tab === "agendamentos") {
+          rangeStart = format(addDays(new Date(), -60), "yyyy-MM-dd");
+          rangeEnd = format(addDays(new Date(), 120), "yyyy-MM-dd");
+        } else if (tab === "disponibilidade" && availabilityRange) {
+          rangeStart = availabilityRange.start;
+          rangeEnd = availabilityRange.end;
+        }
+        loadAppointments(rangeStart, rangeEnd);
+      }} />}
     </div>
   );
 }

@@ -46,7 +46,15 @@ function serialize(id: string, data: any) {
 export async function GET(req: NextRequest) {
   try {
     await requireUser(req);
-    const snapshot = await adminDb().collection("agendaAvailability").get();
+    const start = String(req.nextUrl.searchParams.get("start") || "").trim();
+    const end = String(req.nextUrl.searchParams.get("end") || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) {
+      return Response.json({ error: "Informe um período válido para consultar a disponibilidade." }, { status: 400 });
+    }
+    const snapshot = await adminDb().collection("agendaAvailability")
+      .where("date", ">=", start)
+      .where("date", "<=", end)
+      .get();
     const availability = snapshot.docs.map((doc) => serialize(doc.id, doc.data()));
     return Response.json({ availability });
   } catch (e: any) {

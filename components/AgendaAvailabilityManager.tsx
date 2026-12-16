@@ -3,7 +3,7 @@
 import { addDays, addMonths, format, startOfMonth, startOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { CalendarCheck2, CalendarClock, CalendarX2, ChevronLeft, ChevronRight, Plus, Save, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fitsAvailability } from "@/lib/agenda-availability";
 import type { AgendaAvailability, AgendaAvailabilitySlot, AppUser, Appointment } from "@/lib/types";
 import { useSession } from "./AuthGate";
@@ -15,11 +15,13 @@ export default function AgendaAvailabilityManager({
   appointments,
   users,
   onChanged,
+  onVisibleRangeChange,
 }: {
   availability: Record<string, AgendaAvailability>;
   appointments: Appointment[];
   users: AppUser[];
   onChanged?: (item: AgendaAvailability) => void;
+  onVisibleRangeChange?: (range: { start: string; end: string }) => void;
 }) {
   const { user } = useSession();
   const [monthOffset, setMonthOffset] = useState(0);
@@ -37,6 +39,16 @@ export default function AgendaAvailabilityManager({
   const gridStart = useMemo(() => startOfWeek(month, { weekStartsOn: 1 }), [month]);
   const days = useMemo(() => Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)), [gridStart]);
   const today = format(new Date(), "yyyy-MM-dd");
+
+  useEffect(() => {
+    if (!onVisibleRangeChange || days.length === 0) return;
+    onVisibleRangeChange({
+      start: format(days[0], "yyyy-MM-dd"),
+      end: format(days[days.length - 1], "yyyy-MM-dd"),
+    });
+    // callback deliberately omitted: the visible range is driven only by the rendered month.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
 
   function selectDate(date: string) {
     if (date < today) return;
