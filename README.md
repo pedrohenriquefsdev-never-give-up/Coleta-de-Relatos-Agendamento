@@ -332,3 +332,11 @@ Esta versão não adiciona novas gravações diretas pelo navegador. As informa�
 - Uma rejeição `406` em uma variante não interrompe as demais tentativas.
 - A busca operacional por placa e o envio real ao SGA não são alterados nesta versão; o objetivo é exclusivamente identificar o formato realmente aceito pela API Hinova.
 - Nenhuma nova variável de ambiente ou regra de Firestore é necessária.
+
+## V1.39.27 — consultas Firestore limitadas por período
+- Remove o listener global da coleção `appointments`.
+- Disponibilidade volta a ser lida pela API autenticada, agora filtrada por intervalo (`start`/`end`) e sem polling.
+- Agenda semanal carrega apenas os agendamentos da semana visível.
+- Tela de disponibilidade carrega apenas os 42 dias exibidos no calendário mensal.
+- Tela de agendamentos usa janela operacional de 60 dias anteriores a 120 dias futuros, evitando reler todo o histórico.
+- VTCall permanece com verificação automática de status a cada 60 segundos.

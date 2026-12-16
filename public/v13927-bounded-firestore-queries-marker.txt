@@ -1,0 +1,1 @@
+V1.39.27 - disponibilidade via API filtrada por periodo; agendamentos via API limitados ao periodo operacional; sem listeners globais.
